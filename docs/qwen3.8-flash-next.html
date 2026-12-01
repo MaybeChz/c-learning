@@ -1,0 +1,493 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#10171a">
+  <meta name="description" content="交互查看 Qwen3.8-Flash-Next 的 48 层解码器、Gated DeltaNet、QSA、MoE、门控残差和 N-gram 嵌入。">
+  <title>Qwen3.8-Flash-Next · 模型结构</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #10171a;
+      --panel: #161f22;
+      --line: #344348;
+      --ink: #f1f3eb;
+      --muted: #aebcbb;
+      --lime: #d9ef9f;
+      --gdn: #9bbbff;
+      --qsa: #82e4cf;
+      --moe: #ffd195;
+      --residual: #d3baff;
+      --mono: Consolas, 'SFMono-Regular', monospace;
+      --sans: 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--ink); font: 1rem/1.65 var(--sans); }
+    button, input, select { font: inherit; }
+    button, select { color: inherit; }
+    a { color: var(--lime); text-underline-offset: .25em; }
+    a:hover { color: #f1ffc7; }
+    :focus-visible { outline: 2px solid var(--lime); outline-offset: 4px; }
+    [hidden] { display: none !important; }
+    h1, h2, h3, p, dl, dd { margin: 0; }
+    h2 { font-size: clamp(1.7rem, 3.3vw, 2.65rem); line-height: 1.18; letter-spacing: -.035em; }
+    h3 { font-size: 1.18rem; line-height: 1.35; }
+    code, .mono { font-family: var(--mono); }
+    .wrap { width: min(1232px, calc(100% - 72px)); margin-inline: auto; }
+    .skip { position: absolute; top: 0; left: 12px; transform: translateY(-150%); z-index: 10; padding: 8px 14px; background: var(--panel); }
+    .skip:focus { transform: none; }
+    .site-header { border-bottom: 1px solid var(--line); }
+    .topbar { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px 22px; min-height: 64px; padding-block: 10px; }
+    .brand, .topbar nav a { color: var(--ink); text-decoration: none; }
+    .brand { display: inline-flex; align-items: center; gap: 10px; font: 700 .93rem var(--mono); }
+    .brand-mark { width: 15px; height: 15px; color: var(--lime); background: currentColor; clip-path: polygon(0 0, 100% 0, 100% 29%, 29% 29%, 29% 100%, 0 100%); }
+    .topbar nav { display: flex; gap: clamp(12px, 3vw, 36px); flex-wrap: wrap; }
+    .topbar nav a { color: var(--muted); font-size: .91rem; }
+    .topbar nav a:hover { color: var(--lime); }
+    .hero { padding: clamp(34px, 6vw, 76px) 0 32px; display: grid; grid-template-columns: minmax(0, 1.8fr) minmax(260px, 1fr); gap: 28px 44px; align-items: end; }
+    .eyebrow { color: var(--lime); font: 600 .88rem/1.5 var(--mono); letter-spacing: .06em; margin-bottom: 12px; }
+    h1 { font-size: clamp(2.45rem, 5.5vw, 5.5rem); line-height: .99; font-weight: 730; letter-spacing: -.055em; }
+    h1 span { color: var(--lime); }
+    .hero-copy { color: var(--muted); margin-top: 19px; max-width: 48ch; }
+    .hero-layout { padding: 19px 20px 17px; border: 1px solid var(--line); background: var(--panel); border-radius: 12px; }
+    .hero-layout > p:first-child { font-size: .9rem; color: var(--muted); }
+    .pattern { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 7px; margin-block: 10px 12px; }
+    .pattern span { padding: 9px 3px; background: #223040; color: var(--gdn); border-radius: 5px; text-align: center; font: 700 .94rem/1.4 var(--mono); }
+    .pattern span:last-child { color: var(--qsa); background: #203632; }
+    .hero-layout .mono { font-size: .88rem; color: var(--ink); }
+    .stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-block: 1px solid var(--line); }
+    .stats > div { padding: 15px 21px; border-inline-end: 1px solid var(--line); }
+    .stats > div:first-child { padding-inline-start: 0; }
+    .stats > div:last-child { border-inline-end: 0; }
+    .stats dt { color: var(--muted); font-size: .86rem; }
+    .stats dd { font: 650 clamp(1.25rem, 2.8vw, 2.15rem)/1.4 var(--mono); }
+    .section { margin-top: clamp(48px, 7vw, 88px); scroll-margin-top: 24px; }
+    .section-head { display: flex; align-items: end; justify-content: space-between; gap: 12px 25px; flex-wrap: wrap; margin-bottom: 19px; }
+    .section-head p, .muted { color: var(--muted); }
+    .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
+    .decoder { overflow: hidden; display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(290px, 1fr); }
+    .map, .inspector { padding: clamp(16px, 2.8vw, 28px); min-width: 0; }
+    .inspector { border-inline-start: 1px solid var(--line); background: #131b1e; }
+    .legend { display: flex; align-items: center; gap: 5px 16px; flex-wrap: wrap; color: var(--muted); font-size: .84rem; }
+    .key { display: inline-flex; align-items: center; gap: 7px; }
+    .key::before { content: ''; width: 9px; height: 9px; border-radius: 2px; background: var(--key); }
+    .key-gdn { --key: var(--gdn); }
+    .key-qsa { --key: var(--qsa); }
+    .key-ple { --key: var(--lime); }
+    .key-tail { --key: var(--residual); }
+    .key-moe { --key: var(--moe); }
+    .map-top { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 17px; }
+    .map-top strong { font-size: .93rem; }
+    .layer-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
+    .layer-group { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; padding: 5px; border: 1px solid #2d3b40; border-radius: 7px; }
+    .layer-group:has(.layer[aria-pressed='true']) { border-color: #768988; }
+    .layer { position: relative; min-width: 0; min-height: 36px; padding: 0; border: 1px solid transparent; border-radius: 4px; background: #222e40; color: var(--gdn); font: 650 .88rem var(--mono); cursor: pointer; }
+    .layer[data-kind='qsa'] { color: var(--qsa); background: #1f3734; }
+    .layer[data-ple]::after { content: ''; position: absolute; right: 3px; top: 3px; width: 5px; height: 5px; border-radius: 50%; background: var(--lime); }
+    .layer:hover { border-color: currentColor; }
+    .layer[aria-pressed='true'] { color: #10171a; background: var(--gdn); border-color: var(--gdn); }
+    .layer[data-kind='qsa'][aria-pressed='true'] { background: var(--qsa); border-color: var(--qsa); }
+    .layer[data-ple][aria-pressed='true']::after { background: #39511c; }
+    .detail-top { display: flex; justify-content: space-between; gap: 8px; align-items: center; }
+    .stepper { display: flex; gap: 6px; }
+    .small-btn, select { border: 1px solid #4c5d61; border-radius: 5px; background: #1c292d; padding: 5px 11px; font-size: .88rem; }
+    .small-btn { cursor: pointer; }
+    .small-btn:hover:enabled { border-color: var(--lime); }
+    .small-btn:disabled { opacity: .45; cursor: default; }
+    .layer-heading { margin-top: 11px; font-size: clamp(1.3rem, 2.2vw, 1.9rem); }
+    .detail-copy { margin-top: 8px; min-height: 3.3em; color: var(--muted); }
+    .chips { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; margin-top: 12px; }
+    .chip { padding: 3px 7px; border: 1px solid #3d5054; border-radius: 5px; color: var(--muted); font-size: .84rem; }
+    .chip.ple { color: var(--lime); }
+    .layer-flow { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; margin-top: 17px; color: var(--muted); font-size: .87rem; }
+    .layer-flow .gdn { color: var(--gdn); }
+    .layer-flow .qsa { color: var(--qsa); }
+    .layer-flow .moe { color: var(--moe); }
+    .flow-panel { padding: clamp(16px, 3vw, 28px); }
+    .main-flow { display: grid; grid-template-columns: 1.25fr auto .95fr auto 1.15fr auto 1fr; align-items: stretch; gap: 11px; }
+    .flow-stack { display: grid; gap: 7px; }
+    .flow-node { background: #111a1d; border: 1px solid #35464a; border-radius: 8px; padding: 12px 13px; display: flex; flex-direction: column; justify-content: center; min-width: 0; }
+    .flow-node strong { font-size: .97rem; color: var(--ink); }
+    .flow-node span { color: var(--muted); font-size: .86rem; }
+    .flow-node.center { border-color: #65547e; }
+    .flow-node.center strong { color: var(--residual); }
+    .flow-arrow { align-self: center; color: var(--muted); font: 1.3rem var(--mono); }
+    .side-flows { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+    .side-flows .flow-node { border-style: dashed; border-color: #526346; }
+    .side-flows .flow-node strong { color: var(--lime); }
+    .side-flows .flow-node:last-child { border-color: #685842; }
+    .side-flows .flow-node:last-child strong { color: var(--moe); }
+    .residual-detail { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 13px; }
+    summary { cursor: pointer; font-weight: 650; }
+    .residual-detail p { margin-top: 7px; color: var(--muted); max-width: 78ch; }
+    .demo-layout { display: grid; grid-template-columns: minmax(0, 2.1fr) minmax(230px, 1fr); }
+    .demo-main { min-width: 0; padding: clamp(16px, 3vw, 28px); }
+    .demo-aside { padding: clamp(16px, 3vw, 28px); border-inline-start: 1px solid var(--line); }
+    .demo-aside dl { margin-top: 9px; }
+    .demo-aside dt { font-weight: 700; margin-top: 12px; }
+    .demo-aside dd { color: var(--muted); font-size: .92rem; }
+    .demo-tabs { display: flex; gap: 7px; flex-wrap: wrap; margin-bottom: 19px; }
+    .demo-tabs button { cursor: pointer; background: #1d2b2f; border: 1px solid #495a5e; padding: 6px 13px; border-radius: 5px; }
+    .demo-tabs button[aria-selected='true'] { color: #10171a; background: var(--lime); border-color: var(--lime); font-weight: 700; }
+    .demo-tabs button:hover { border-color: var(--lime); }
+    .demo-control { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 14px; }
+    .demo-control input { accent-color: var(--lime); flex: 1; min-width: 130px; }
+    .demo-result { margin-top: 12px; color: var(--ink); font-variant-numeric: tabular-nums; }
+    .demo-note { margin-top: 12px; color: var(--muted); font-size: .87rem; }
+    .blocks { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 6px; margin-block: 12px; }
+    .block { min-width: 0; border: 1px solid #435359; border-radius: 5px; text-align: center; padding: 6px 0; color: #c0cccb; font: 600 .8rem var(--mono); }
+    .block.selected { border-color: var(--qsa); color: var(--qsa); background: #203b37; }
+    .block.tail { color: var(--residual); border-color: var(--residual); border-style: dashed; }
+    .block.future { opacity: .5; }
+    .experts { display: grid; grid-template-columns: repeat(32, minmax(0, 1fr)); gap: 3px; margin-block: 12px; }
+    .expert { min-width: 0; height: clamp(4px, .75vw, 8px); border-radius: 1px; background: #3b4b4f; }
+    .expert.active { background: var(--moe); }
+    .states { display: grid; gap: 9px; margin-top: 14px; }
+    .state-row { display: grid; grid-template-columns: max-content 1fr 4.2ch; gap: 8px; align-items: center; color: var(--muted); font: .89rem var(--mono); }
+    .track { position: relative; height: 11px; border-radius: 4px; background: #27343a; }
+    .track::after { content: ''; position: absolute; left: 50%; top: 0; bottom: 0; border-left: 1px solid #829096; }
+    .state-bar { position: absolute; inset-block: 1px; background: var(--gdn); border-radius: 2px; }
+    footer { border-top: 1px solid var(--line); color: var(--muted); margin-top: clamp(46px, 7vw, 85px); padding-block: 20px 32px; font-size: .9rem; }
+    .source-list { display: flex; flex-wrap: wrap; gap: 4px 22px; padding: 0; margin: 7px 0 0; list-style: none; }
+    @media (max-width: 960px) {
+      .layer-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+      .main-flow { gap: 6px; }
+      .flow-node { padding-inline: 9px; }
+    }
+    @media (max-width: 740px) {
+      .wrap { width: calc(100% - 32px); }
+      .hero, .decoder, .demo-layout { grid-template-columns: minmax(0, 1fr); }
+      .hero { align-items: start; padding-bottom: 22px; }
+      .hero-layout { max-width: 430px; }
+      .stats > div { padding-inline: 9px; }
+      .inspector, .demo-aside { border-inline-start: 0; border-top: 1px solid var(--line); }
+      .main-flow { grid-template-columns: minmax(0, 1fr); gap: 5px; }
+      .flow-arrow { justify-self: center; transform: rotate(90deg); }
+      .flow-stack { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .flow-node { min-height: 64px; }
+    }
+    @media (max-width: 395px) {
+      .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .stats > div { padding-inline: 10px; }
+      .stats > div:nth-child(2) { border-inline-end: 0; }
+      .stats > div:nth-child(n+3) { border-top: 1px solid var(--line); }
+      .stats > div:nth-child(3) { padding-inline-start: 0; }
+      .layer-group { padding: 3px; gap: 3px; }
+      .layer-grid, .blocks { gap: 5px; }
+      .experts { gap: 2px; }
+    }
+  </style>
+</head>
+<body>
+  <a class="skip" href="#main">跳到正文</a>
+  <header class="site-header">
+    <div class="wrap topbar">
+      <a class="brand" href="#main"><span class="brand-mark" aria-hidden="true"></span>c-learning / 模型笔记</a>
+      <nav aria-label="页内导航">
+        <a href="#decoder">解码层</a>
+        <a href="#flow">数据流</a>
+        <a href="#demo">算子演示</a>
+        <a href="#sources">来源</a>
+      </nav>
+    </div>
+  </header>
+  <main id="main" class="wrap">
+    <div class="hero">
+      <div>
+        <p class="eyebrow">模型结构 · 多模态 MoE</p>
+        <h1>Qwen3.8<br><span>Flash-Next</span></h1>
+        <p class="hero-copy">三层 Gated DeltaNet 用递归状态处理历史，第四层用稀疏注意力检索相关 token。每层都接一个 MoE 前馈子层。</p>
+      </div>
+      <div class="hero-layout">
+        <p>解码器的四层循环</p>
+        <div class="pattern" aria-label="GDN、GDN、GDN、QSA"><span>GDN</span><span>GDN</span><span>GDN</span><span>QSA</span></div>
+        <p class="mono">12 组 · 36 层 GDN · 12 层 QSA</p>
+      </div>
+    </div>
+    <dl class="stats">
+      <div><dt>主干参数</dt><dd>125B</dd></div>
+      <div><dt>每 token 激活</dt><dd>约 6B</dd></div>
+      <div><dt>解码层 / 隐藏维度</dt><dd>48 / 2,560</dd></div>
+      <div><dt>原生上下文</dt><dd>262,144</dd></div>
+    </dl>
+
+    <section id="decoder" class="section" aria-labelledby="decoder-title">
+      <div class="section-head"><h2 id="decoder-title">48 层解码器</h2><p>选择层号，查看该层的注意力与前馈结构。</p></div>
+      <div class="panel decoder">
+        <div class="map">
+          <div class="map-top">
+            <strong>层布局 · 每框 4 层</strong>
+            <div class="legend"><span class="key key-gdn">GDN</span><span class="key key-qsa">QSA</span><span class="key key-ple">N-gram 注入</span></div>
+          </div>
+          <div class="layer-grid" id="layers" aria-label="解码层选择"></div>
+          <noscript>每组为 GDN、GDN、GDN、QSA，共 12 组。第 2 层有 N-gram 注入。启用 JavaScript 可查看各层和算子演示。</noscript>
+        </div>
+        <div class="inspector">
+          <div class="detail-top">
+            <p class="mono muted" id="layer-position">第 1 组 / 12 组</p>
+            <div class="stepper"><button class="small-btn" id="prev-layer" type="button" disabled>上一层</button><button class="small-btn" id="next-layer" type="button">下一层</button></div>
+          </div>
+          <div aria-live="polite" aria-atomic="true">
+            <h3 class="layer-heading" id="layer-heading">第 01 层 · Gated DeltaNet</h3>
+            <p class="detail-copy" id="layer-copy">把已读序列压缩进固定大小的递归状态，按 token 更新。</p>
+            <div class="chips" id="layer-chips"><span class="chip">16 个 Q/K 头</span><span class="chip">48 个 V 头</span><span class="chip">头维度 128</span></div>
+            <div class="layer-flow"><span id="flow-ple" hidden>N-gram 注入 →</span><span>门控读取</span><span aria-hidden="true">→</span><strong id="flow-mixer" class="gdn">GDN</strong><span aria-hidden="true">→</span><span>写回</span><span aria-hidden="true">→</span><span>门控读取</span><span aria-hidden="true">→</span><strong class="moe">MoE</strong><span aria-hidden="true">→</span><span>写回</span></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="flow" class="section" aria-labelledby="flow-title">
+      <div class="section-head"><h2 id="flow-title">从输入到生成</h2><p>视觉特征和文本嵌入进入同一个解码器。</p></div>
+      <div class="panel flow-panel">
+        <div class="main-flow">
+          <div class="flow-stack">
+            <div class="flow-node"><strong>文本</strong><span>Token Embedding</span></div>
+            <div class="flow-node"><strong>图片 / 视频</strong><span>27 层视觉编码器 · 1,152 维</span></div>
+          </div>
+          <span class="flow-arrow" aria-hidden="true">→</span>
+          <div class="flow-node"><strong>统一输入序列</strong><span>视觉特征投影至 2,560 维，填入视觉占位位置</span></div>
+          <span class="flow-arrow" aria-hidden="true">→</span>
+          <div class="flow-node center"><strong>48 层解码器</strong><span>4 路门控残差 · 每路 2,560 维</span></div>
+          <span class="flow-arrow" aria-hidden="true">→</span>
+          <div class="flow-node"><strong>聚合残差 → LM Head</strong><span>输出下一个 token 的分数</span></div>
+        </div>
+        <div class="side-flows">
+          <div class="flow-node"><strong>输入 token ID → N-gram → 第 2 层</strong><span>bigram / trigram 哈希查表，经门控注入残差。约 51B 参数的嵌入表可放在主机内存并按需预取。</span></div>
+          <div class="flow-node"><strong>解码器最终隐藏状态 → MTP</strong><span>主干外的 1 层 QSA 辅助模块，约 4B 参数，可为投机解码生成候选 token。</span></div>
+        </div>
+        <details class="residual-detail">
+          <summary>门控残差如何读写 4 路状态？</summary>
+          <p>注意力和 MoE 各有一套门控。读取时先对各路归一化，再逐元素加权并聚合为 2,560 维的子层输入。写回时按每路一个标量门，把子层输出分别加回 4 路。读取门的低秩瓶颈为 320，最后由一套读取门将 4 路聚合后交给 LM Head。</p>
+        </details>
+      </div>
+    </section>
+
+    <section id="demo" class="section" aria-labelledby="demo-title">
+      <div class="section-head"><h2 id="demo-title">算子演示</h2><p>用示意数据观察状态更新、块筛选和专家路由。</p></div>
+      <div class="panel demo-layout">
+        <div class="demo-main">
+          <div class="demo-tabs" role="tablist" aria-label="算子演示">
+            <button type="button" id="tab-qsa" role="tab" aria-selected="true" aria-controls="demo-qsa">QSA 块筛选</button>
+            <button type="button" id="tab-gdn" role="tab" aria-selected="false" aria-controls="demo-gdn" tabindex="-1">GDN 状态</button>
+            <button type="button" id="tab-moe" role="tab" aria-selected="false" aria-controls="demo-moe" tabindex="-1">MoE 路由</button>
+          </div>
+          <div id="demo-qsa" role="tabpanel" aria-labelledby="tab-qsa" tabindex="0">
+            <h3>从历史块中选出要访问的 token</h3>
+            <div class="demo-control"><label for="query">Query 位置</label><input id="query" type="range" min="1" max="40" value="29"><output id="query-value" for="query" class="mono">29 / 40</output></div>
+            <div class="blocks" id="qsa-blocks" aria-hidden="true"></div>
+            <div class="legend"><span class="key key-qsa">入选完整块</span><span class="key key-tail">当前未满块</span></div>
+            <p class="demo-result" id="qsa-result" aria-live="polite"></p>
+            <p class="demo-note">演示最多选 3 个完整块，相关性分数由示例生成。真实模型最多选 512 个完整块，每块 4 个 token，并加入当前未满块中可见的 token。</p>
+          </div>
+          <div id="demo-gdn" role="tabpanel" aria-labelledby="tab-gdn" tabindex="0" hidden>
+            <h3>序列变长，递归状态尺寸固定</h3>
+            <div class="demo-control"><label for="gdn-step">已处理 token</label><input id="gdn-step" type="range" min="0" max="24" value="6"><output id="gdn-value" for="gdn-step" class="mono">6 / 24</output></div>
+            <div class="states" id="gdn-states" aria-hidden="true"></div>
+            <p class="demo-result" id="gdn-result" aria-live="polite"></p>
+            <p class="demo-note">四根条表示四个示意状态分量，使用简化的衰减与写入规则。真实 GDN 使用门控矩阵状态以及 delta 更新。</p>
+          </div>
+          <div id="demo-moe" role="tabpanel" aria-labelledby="tab-moe" tabindex="0" hidden>
+            <h3>不同 token 可以路由到不同专家</h3>
+            <div class="demo-control"><label for="moe-token">输入 token 示例</label><select id="moe-token"><option value="0">缓存</option><option value="1">attention</option><option value="2">函数</option><option value="3">图像</option></select></div>
+            <div class="experts" id="moe-experts" aria-hidden="true"></div>
+            <div class="legend"><span class="key key-moe">入选路由专家</span><span>共享专家始终参与</span></div>
+            <p class="demo-result" id="moe-result" aria-live="polite"></p>
+            <p class="demo-note">每个小格代表一个路由专家。示例映射用于演示，专家编号和 token 对应关系来自示意数据。</p>
+          </div>
+        </div>
+        <aside class="demo-aside" aria-labelledby="roles-title">
+          <h3 id="roles-title">各自处理什么？</h3>
+          <dl>
+            <dt style="color:var(--qsa)">QSA · 选历史位置</dt><dd>用轻量索引器选相关块，再对其中的原始 token 做分组查询注意力。</dd>
+            <dt style="color:var(--gdn)">GDN · 更新状态</dt><dd>把已读信息写进固定大小的递归状态，使用 16 个 Q/K 头和 48 个 V 头。</dd>
+            <dt style="color:var(--moe)">MoE · 选前馈专家</dt><dd>每层从 512 个路由专家中选 10 个，另加 1 个共享专家。中间维度为 640。</dd>
+          </dl>
+        </aside>
+      </div>
+    </section>
+    <footer id="sources" aria-labelledby="sources-title">
+      <strong id="sources-title">资料来源</strong>
+      <ul class="source-list">
+        <li><a href="https://huggingface.co/Qwen/Qwen3.8-Flash-Next#model-overview">Qwen 官方模型卡</a></li>
+        <li><a href="https://huggingface.co/Qwen/Qwen3.8-Flash-Next/blob/main/config.json">官方 checkpoint 配置</a></li>
+        <li><a href="https://arxiv.org/html/2608.30320v1#S2">Qwen 技术报告</a></li>
+      </ul>
+    </footer>
+  </main>
+  <script>
+    'use strict';
+
+    const layerCount = 48;
+    const groupSize = 4;
+    const byId = id => document.getElementById(id);
+    const isQSA = layer => layer % groupSize === 0;
+    const layerButtons = [];
+    let currentLayer = 1;
+
+    function showLayer(layer) {
+      const sparse = isQSA(layer);
+      const hasEmbedding = layer === 2;
+      layerButtons[currentLayer - 1].setAttribute('aria-pressed', 'false');
+      layerButtons[layer - 1].setAttribute('aria-pressed', 'true');
+      currentLayer = layer;
+      byId('prev-layer').disabled = layer === 1;
+      byId('next-layer').disabled = layer === layerCount;
+      byId('layer-position').textContent = `第 ${Math.ceil(layer / groupSize)} 组 / ${layerCount / groupSize} 组`;
+      byId('layer-heading').textContent = `第 ${String(layer).padStart(2, '0')} 层 · ${sparse ? 'Qwen Sparse Attention' : 'Gated DeltaNet'}`;
+      byId('layer-copy').textContent = sparse
+        ? '用轻量索引器挑选相关的历史块，再对选中的 token 做分组查询注意力。'
+        : '把已读序列压缩进固定大小的递归状态，按 token 更新。';
+      const facts = sparse ? ['24 个 Q 头', '2 个 KV 头', '头维度 256', '最多 512 个完整块'] : ['16 个 Q/K 头', '48 个 V 头', '头维度 128'];
+      if (hasEmbedding) facts.push('N-gram 注入');
+      byId('layer-chips').replaceChildren(...facts.map(fact => {
+        const chip = document.createElement('span');
+        chip.className = fact === 'N-gram 注入' ? 'chip ple' : 'chip';
+        chip.textContent = fact;
+        return chip;
+      }));
+      byId('flow-ple').hidden = !hasEmbedding;
+      byId('flow-mixer').textContent = sparse ? 'QSA' : 'GDN';
+      byId('flow-mixer').className = sparse ? 'qsa' : 'gdn';
+    }
+
+    const layerGrid = byId('layers');
+    for (let firstLayer = 1; firstLayer <= layerCount; firstLayer += groupSize) {
+      const group = document.createElement('div');
+      group.className = 'layer-group';
+      group.setAttribute('role', 'group');
+      group.setAttribute('aria-label', `第 ${Math.ceil(firstLayer / groupSize)} 组`);
+      for (let layer = firstLayer; layer < firstLayer + groupSize; layer++) {
+        const button = document.createElement('button');
+        const kind = isQSA(layer) ? 'QSA' : 'GDN';
+        button.type = 'button';
+        button.className = 'layer';
+        button.dataset.kind = kind.toLowerCase();
+        if (layer === 2) button.dataset.ple = '';
+        button.textContent = String(layer).padStart(2, '0');
+        button.setAttribute('aria-label', `第 ${layer} 层 ${kind}${layer === 2 ? '，含 N-gram 注入' : ''}`);
+        button.setAttribute('aria-pressed', 'false');
+        button.addEventListener('click', () => showLayer(layer));
+        layerButtons.push(button);
+        group.append(button);
+      }
+      layerGrid.append(group);
+    }
+    byId('prev-layer').addEventListener('click', () => {
+      showLayer(currentLayer - 1);
+      if (currentLayer === 1) byId('next-layer').focus();
+    });
+    byId('next-layer').addEventListener('click', () => {
+      showLayer(currentLayer + 1);
+      if (currentLayer === layerCount) byId('prev-layer').focus();
+    });
+    showLayer(1);
+
+    const tabs = [...document.querySelectorAll('[role="tab"]')];
+    function switchDemo(selected) {
+      for (const tab of tabs) {
+        const active = tab === selected;
+        tab.setAttribute('aria-selected', String(active));
+        tab.tabIndex = active ? 0 : -1;
+        byId(tab.getAttribute('aria-controls')).hidden = !active;
+      }
+    }
+    for (const [index, tab] of tabs.entries()) {
+      tab.addEventListener('click', () => switchDemo(tab));
+      tab.addEventListener('keydown', event => {
+        const destinations = { ArrowRight: (index + 1) % tabs.length, ArrowLeft: (index + tabs.length - 1) % tabs.length, Home: 0, End: tabs.length - 1 };
+        if (!Object.hasOwn(destinations, event.key)) return;
+        event.preventDefault();
+        const target = tabs[destinations[event.key]];
+        switchDemo(target);
+        target.focus();
+      });
+    }
+
+    const queryControl = byId('query');
+    const qsaBlocks = Array.from({ length: 10 }, (_, index) => {
+      const block = document.createElement('span');
+      block.className = 'block';
+      block.textContent = String(index + 1).padStart(2, '0');
+      byId('qsa-blocks').append(block);
+      return block;
+    });
+    function updateQSA() {
+      const query = Number(queryControl.value);
+      const completeCount = Math.floor(query / 4);
+      const tailCount = query % 4;
+      const completeBlocks = Array.from({ length: completeCount }, (_, index) => ({
+        index,
+        score: Math.sin((index + 1) * 1.94 + query * .43) + .25 * Math.cos(index - query * .31),
+      }));
+      const selected = new Set(completeBlocks.sort((left, right) => right.score - left.score).slice(0, 3).map(block => block.index));
+      for (const [index, block] of qsaBlocks.entries()) {
+        const tail = index === completeCount && tailCount > 0;
+        block.classList.toggle('selected', selected.has(index));
+        block.classList.toggle('tail', tail);
+        block.classList.toggle('future', index >= completeCount && !tail);
+      }
+      byId('query-value').textContent = `${query} / 40`;
+      byId('qsa-result').textContent = `入选 ${selected.size} 个完整块 + ${tailCount} 个尾部 token · 主注意力访问 ${selected.size * 4 + tailCount} 个位置`;
+    }
+    queryControl.addEventListener('input', updateQSA);
+    updateQSA();
+
+    const gdnControl = byId('gdn-step');
+    const stateRows = Array.from({ length: 4 }, (_, index) => {
+      const row = document.createElement('div');
+      const label = document.createElement('span');
+      const track = document.createElement('div');
+      const bar = document.createElement('div');
+      const value = document.createElement('span');
+      row.className = 'state-row';
+      label.textContent = `S${index + 1}`;
+      track.className = 'track';
+      bar.className = 'state-bar';
+      track.append(bar);
+      row.append(label, track, value);
+      byId('gdn-states').append(row);
+      return { bar, value };
+    });
+    function updateGDN() {
+      const step = Number(gdnControl.value);
+      const state = stateRows.map((_, index) => {
+        let value = 0;
+        for (let token = 1; token <= step; token++) {
+          value = .66 * value + .34 * Math.sin(token * (.42 + .23 * index) + index);
+        }
+        return value;
+      });
+      for (const [index, { bar, value }] of stateRows.entries()) {
+        const level = state[index];
+        bar.style.left = `${50 + Math.min(0, level) * 50}%`;
+        bar.style.width = `${Math.abs(level) * 50}%`;
+        value.textContent = level.toFixed(2);
+      }
+      byId('gdn-value').textContent = `${step} / 24`;
+      byId('gdn-result').textContent = `已处理 ${step} 个 token · 状态始终保留 4 个示意分量`;
+    }
+    gdnControl.addEventListener('input', updateGDN);
+    updateGDN();
+
+    const tokenControl = byId('moe-token');
+    const expertGrid = byId('moe-experts');
+    const experts = Array.from({ length: 512 }, () => {
+      const expert = document.createElement('span');
+      expert.className = 'expert';
+      return expert;
+    });
+    expertGrid.append(...experts);
+    function updateMoE() {
+      const seed = Number(tokenControl.value);
+      const selected = new Set(Array.from({ length: 10 }, (_, index) => (seed * 59 + index * (137 + seed * 14) + 21) % experts.length));
+      for (const [index, expert] of experts.entries()) expert.classList.toggle('active', selected.has(index));
+      const ids = [...selected].sort((left, right) => left - right).map(index => index + 1);
+      byId('moe-result').textContent = `路由专家编号 ${ids.join('、')}，另加 1 个共享专家。`;
+    }
+    tokenControl.addEventListener('change', updateMoE);
+    updateMoE();
+  </script>
+</body>
+</html>
